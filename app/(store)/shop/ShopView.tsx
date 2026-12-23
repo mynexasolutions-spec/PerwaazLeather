@@ -13,7 +13,7 @@ export type ShopFilters = { category: string; sort: string };
 export const DEFAULT_FILTERS: ShopFilters = { category: "all", sort: "featured" };
 
 const sorts = [
-  { value: "featured", label: "Featured" },
+  { value: "featured", label: "Recommended" },
   { value: "price-asc", label: "Price: Low to High" },
   { value: "price-desc", label: "Price: High to Low" },
   { value: "name", label: "Name: A to Z" },
@@ -29,8 +29,8 @@ function applyFilters(products: Product[], f: ShopFilters): Product[] {
     case "price-desc":
       return [...list].sort((a, b) => b.price - a.price);
     default:
-      // Featured first, then the admin's order.
-      return [...list].sort((a, b) => Number(b.featured) - Number(a.featured));
+      // The order set in the admin (Products, Up and Down).
+      return list;
   }
 }
 

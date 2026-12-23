@@ -1,6 +1,6 @@
 import "server-only";
 import { connection } from "next/server";
-import { stockOf } from "../cart";
+import { needsStock, stockOf } from "../cart";
 import { ORDER_STATUSES, type Category, type Coupon, type HeroSlide, type Order, type OrderStatus, type Product } from "../types";
 import { getSettings } from "./catalog";
 import { PRODUCT_COLUMNS, toCategory, toCoupon, toHeroSlide, toOrder, toProduct } from "./mappers";
@@ -278,7 +278,7 @@ export async function adminOverview() {
 
   const lowStock = products
     .map((r) => toProduct(r))
-    .filter((p) => stockOf(p) <= p.lowStockAt)
+    .filter(needsStock)
     .sort((a, b) => stockOf(a) - stockOf(b));
 
   return {

@@ -22,6 +22,10 @@ export function stockOf(product: Product, color?: string | null): number {
   return product.colors.reduce((sum, c) => sum + c.stock, 0);
 }
 
+/** Low or sold out, in total or in any one colour. */
+export const needsStock = (p: Product) =>
+  stockOf(p) <= p.lowStockAt || p.colors.some((c) => c.stock <= p.lowStockAt);
+
 /** The colour picked by default: the first one in stock, else the first one. */
 export const defaultColor = (product: Product): ProductColor | null =>
   product.colors.find((c) => c.stock > 0) ?? product.colors[0] ?? null;

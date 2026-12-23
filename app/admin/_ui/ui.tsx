@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ComponentProps, ReactNode } from "react";
+import type { Product } from "@/lib/types";
 
 // Small building blocks shared by the admin pages. Same palette and type
 // scale as the storefront (globals.css), tuned for a work tool.
@@ -144,6 +145,18 @@ export function Badge({ tone = "grey", children }: { tone?: BadgeTone; children:
     <span className={`inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${badgeTones[tone]}`}>
       {children}
     </span>
+  );
+}
+
+/** How many colours of a product are sold out or low. */
+export function ColourStockBadges({ product: p }: { product: Product }) {
+  const soldOut = p.colors.filter((c) => c.stock === 0).length;
+  const low = p.colors.filter((c) => c.stock > 0 && c.stock <= p.lowStockAt).length;
+  return (
+    <>
+      {soldOut > 0 && <Badge tone="red">{soldOut} sold out</Badge>}
+      {low > 0 && <Badge tone="amber">{low} low</Badge>}
+    </>
   );
 }
 

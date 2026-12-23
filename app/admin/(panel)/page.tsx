@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { stockOf } from "@/lib/cart";
 import { formatINR } from "@/lib/data";
 import { adminOverview } from "@/lib/server/admin";
-import { Badge, Card, cell, DataTable, formatDate, orderStatusTone, PageHeader, row, Skeleton } from "../_ui/ui";
+import { Badge, Card, cell, ColourStockBadges, DataTable, formatDate, orderStatusTone, PageHeader, row, Skeleton } from "../_ui/ui";
 
 export default function OverviewPage() {
   return (
@@ -130,7 +130,13 @@ async function Overview() {
                       </Link>
                     </td>
                     <td className={`${cell} text-right`}>
-                      <Badge tone={n === 0 ? "red" : "amber"}>{n === 0 ? "Sold out" : `${n} left`}</Badge>
+                      {n > 0 && p.colors.length > 1 ? (
+                        <span className="inline-flex flex-wrap justify-end gap-1">
+                          <ColourStockBadges product={p} />
+                        </span>
+                      ) : (
+                        <Badge tone={n === 0 ? "red" : "amber"}>{n === 0 ? "Sold out" : `${n} left`}</Badge>
+                      )}
                     </td>
                   </tr>
                 );

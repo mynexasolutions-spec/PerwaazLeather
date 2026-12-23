@@ -4,7 +4,7 @@ import { updateTag } from "next/cache";
 import { TAGS } from "@/lib/server/catalog";
 import { imagekitUploadAuth } from "@/lib/server/imagekit";
 import { requireAdmin } from "@/lib/server/session";
-import { db, must } from "@/lib/server/supabase";
+import { allRows, db, must } from "@/lib/server/supabase";
 import type { ProductColor } from "@/lib/types";
 import { attempt, fail, imageList, int, SLUG_RE, text, type ActionResult } from "./shared";
 
@@ -158,6 +158,78 @@ export async function setProductStock(id: string, stock: number): Promise<Action
     const n = int(stock, 0, 100_000);
     if (n === null) return fail("Please enter a valid stock number.");
     must(await db().from("products").update({ stock: n }).eq("id", id));
+    updateTag(TAGS.catalog);
+    return { ok: true };
+  });
+}
+
+/**
+ * Sets the stock of some colours of a product, by colour id. Only the colours
+ * given are written. If an order lands between the read and the write,
+ * updated_at differs: try again, so the order's stock is never undone.
+ */
+export async function setColorStock(id: string, stocks: Record<string, number>): Promise<ActionResult> {
+  return attempt(async () => {
+    await requireAdmin();
+    const wanted = new Map<string, number>();
+    for (const [colorId, stock] of Object.entries(stocks ?? {})) {
+      const n = int(stock, 0, 100_000);
+      if (n === null) return fail("Please enter a valid stock number.");
+      wanted.set(colorId, n);
+    }
+    if (wanted.size === 0) return { ok: true };
+
+    for (let tries = 0; tries < 4; tries++) {
+      const now = must(await db().from("products").select("colors, updated_at").eq("id", id).maybeSingle());
+      if (!now) return fail("This product no longer exists.");
+      const live = (Array.isArray(now.colors) ? now.colors : []) as ProductColor[];
+      if ([...wanted.keys()].some((colorId) => !live.some((c) => c.id === colorId)))
+        return fail("The colours of this product have changed. Please reload the page.");
+      const saved = must(
+        await db()
+          .from("products")
+          .update({ colors: live.map((c) => ({ ...c, stock: wanted.get(c.id) ?? c.stock })) })
+          .eq("id", id)
+          .eq("updated_at", now.updated_at)
+          .select("id")
+          .maybeSingle(),
+      );
+      if (saved) {
+        updateTag(TAGS.catalog);
+        return { ok: true };
+      }
+    }
+    return fail("An order changed this product just now. Please save again.");
+  });
+}
+
+/** Saves the order of the products on the shop. `ids` is every product, first to last. */
+export async function reorderProducts(ids: string[]): Promise<ActionResult> {
+  return attempt(async () => {
+    await requireAdmin();
+    if (!Array.isArray(ids)) return fail("Unknown order.");
+    const live = await allRows((from, to) =>
+      db()
+        .from("products")
+        .select("id, sort_order")
+        .order("sort_order")
+        .order("created_at", { ascending: false })
+        .order("id")
+        .range(from, to),
+    );
+    const now = new Map(live.map((p) => [p.id as string, p.sort_order as number]));
+    const sent = new Set(ids);
+    // Products added since the page loaded stay first; deleted ones are left out.
+    const order = [...live.map((p) => p.id as string).filter((id) => !sent.has(id)), ...[...sent].filter((id) => now.has(id))];
+    // Only the ones that moved are written, a few at a time.
+    const moved = order.map((id, i) => ({ id, i })).filter(({ id, i }) => now.get(id) !== i);
+    for (let n = 0; n < moved.length; n += 25) {
+      const done = await Promise.all(
+        moved.slice(n, n + 25).map(({ id, i }) => db().from("products").update({ sort_order: i }).eq("id", id)),
+      );
+      const failed = done.find((r) => r.error);
+      if (failed?.error) throw new Error(failed.error.message);
+    }
     updateTag(TAGS.catalog);
     return { ok: true };
   });

@@ -12,7 +12,7 @@ export default function ProductsPage() {
     <>
       <PageHeader
         title="Products"
-        description="Add, edit and hide products. Changes show on the shop straight away."
+        description="Add, edit, hide and reorder products. Changes show on the shop straight away."
         actions={
           <Link href="/admin/products/new" className={btn.primary}>
             Add Product

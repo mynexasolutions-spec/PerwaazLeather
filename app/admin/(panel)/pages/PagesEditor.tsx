@@ -52,6 +52,9 @@ export default function PagesEditor({
   const [tab, setTab] = useState<"edit" | "preview">("edit");
   const [saved, setSaved] = useState(initial);
   const [draft, setDraft] = useState(initial);
+  // Home sections added to the list since the last save, and whether the ones left out are showing.
+  const [added, setAdded] = useState<HomeSection[]>([]);
+  const [adding, setAdding] = useState(false);
 
   const dirty = (p: Page) => JSON.stringify(draft[p]) !== JSON.stringify(saved[p]);
   const home = draft.home;
@@ -71,18 +74,51 @@ export default function PagesEditor({
     start(async () => {
       const value = draft[page];
       const ok = await run(() => savePageContent(page, value), `${PAGES.find((p) => p.id === page)?.label} page saved`);
-      if (ok) setSaved((s) => ({ ...s, [page]: value }));
+      if (!ok) return;
+      setSaved((s) => ({ ...s, [page]: value }));
+      if (page === "home") setAdded([]);
     });
 
   const isShown = (s: HomeSection) => !home.hidden.includes(s);
   const setShown = (s: HomeSection, on: boolean) =>
     setHome({ hidden: on ? home.hidden.filter((x) => x !== s) : [...home.hidden, s] });
 
+  /** Some sections show nothing on the site until they have content. Same checks as the section components. */
+  const hasContent = (s: HomeSection, content: HomeContent) => {
+    switch (s) {
+      case "features":
+        return content.features.length > 0;
+      case "categories":
+        return data.categories.length > 0;
+      case "featured":
+        return data.products.some((p) => p.featured);
+      case "colors":
+        return content.colors.items.length > 0;
+      case "testimonials":
+        return testimonials.length > 0;
+      case "instagram":
+        return !!data.store.instagram && content.instagram.photos.length > 0;
+      default:
+        return true;
+    }
+  };
+  // Only what is on the home page now is listed. It goes by the saved page, so a
+  // section does not jump away while it is being edited or switched off.
+  const isListed = (s: HomeSection) =>
+    added.includes(s) || (!saved.home.hidden.includes(s) && hasContent(s, saved.home));
+  const listed = home.order.filter(isListed);
+  const unlisted = home.order.filter((s) => !isListed(s));
+  const moveSection = (from: number, to: number) => setHome({ order: [...move(listed, from, to), ...unlisted] });
+  const addSection = (s: HomeSection) => {
+    setAdded((x) => [...x, s]);
+    setHome({ order: [...listed, s, ...unlisted.filter((x) => x !== s)], hidden: home.hidden.filter((x) => x !== s) });
+  };
+
   // ---------- home ----------
   const homeForm = (
     <div className="space-y-5">
       <Card className="p-4 sm:p-5">
-        <CardTitle hint="Switch sections on or off and change their order. The hero banner always comes first.">
+        <CardTitle hint="The sections on your home page. Switch them off or change their order. The hero banner always comes first.">
           Sections
         </CardTitle>
         <ol className="divide-y divide-line rounded-lg border border-line">
@@ -94,14 +130,14 @@ export default function PagesEditor({
               Edit slides
             </Link>
           </li>
-          {home.order.map((s, i) => (
+          {listed.map((s, i) => (
             <li key={s} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-1">
               <Toggle checked={isShown(s)} onChange={(on) => setShown(s, on)} label={HOME_SECTION_LABELS[s]} />
               <div className="flex gap-1.5">
                 <button
                   type="button"
                   disabled={i === 0}
-                  onClick={() => setHome({ order: move(home.order, i, i - 1) })}
+                  onClick={() => moveSection(i, i - 1)}
                   className={`${btn.ghost} min-h-9 px-2.5`}
                   aria-label={`Move ${HOME_SECTION_LABELS[s]} up`}
                 >
@@ -109,8 +145,8 @@ export default function PagesEditor({
                 </button>
                 <button
                   type="button"
-                  disabled={i === home.order.length - 1}
-                  onClick={() => setHome({ order: move(home.order, i, i + 1) })}
+                  disabled={i === listed.length - 1}
+                  onClick={() => moveSection(i, i + 1)}
                   className={`${btn.ghost} min-h-9 px-2.5`}
                   aria-label={`Move ${HOME_SECTION_LABELS[s]} down`}
                 >
@@ -120,9 +156,33 @@ export default function PagesEditor({
             </li>
           ))}
         </ol>
+        {unlisted.length > 0 && (
+          <div className="mt-3">
+            <button type="button" aria-expanded={adding} onClick={() => setAdding(!adding)} className={btn.secondary}>
+              {adding ? "Close" : "Add a section"}
+            </button>
+            {adding && (
+              <ul aria-label="Sections not on the home page" className="mt-3 divide-y divide-line rounded-lg border border-line">
+                {unlisted.map((s) => (
+                  <li key={s} className="flex items-center justify-between gap-3 px-3 py-1">
+                    <span className="min-w-0 text-sm font-semibold">{HOME_SECTION_LABELS[s]}</span>
+                    <button
+                      type="button"
+                      onClick={() => addSection(s)}
+                      className={`${btn.ghost} text-forest`}
+                      aria-label={`Add ${HOME_SECTION_LABELS[s]} to the home page`}
+                    >
+                      Add
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
       </Card>
 
-      {home.order.map((s) => {
+      {listed.map((s) => {
         const note = SECTION_NOTES[s];
         const body = homeSectionFields(s);
         return (
@@ -131,6 +191,9 @@ export default function PagesEditor({
               hint={
                 <>
                   {!isShown(s) && <span className="font-semibold text-red-700">Hidden on the site. </span>}
+                  {isShown(s) && !hasContent(s, home) && (
+                    <span className="font-semibold text-red-700">Nothing to show yet, so it is not on the site. </span>
+                  )}
                   {note?.text}{" "}
                   {note?.href && (
                     <Link href={note.href} className="font-semibold text-forest underline">
@@ -436,7 +499,10 @@ export default function PagesEditor({
               <button
                 type="button"
                 disabled={pending}
-                onClick={() => setDraft((d) => ({ ...d, [page]: saved[page] }))}
+                onClick={() => {
+                  setDraft((d) => ({ ...d, [page]: saved[page] }));
+                  if (page === "home") setAdded([]);
+                }}
                 className={btn.secondary}
               >
                 Undo changes

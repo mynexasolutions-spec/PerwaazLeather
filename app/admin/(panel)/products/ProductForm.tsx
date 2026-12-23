@@ -119,7 +119,8 @@ export default function ProductForm({
         ...d,
         price: num(d.price),
         mrp: d.mrp.trim() === "" ? num(d.price) : num(d.mrp),
-        stock: num(d.stock),
+        // With colours this box is hidden and not used, so an empty one must not stop the save.
+        stock: d.colors.length > 0 ? num(d.stock) || 0 : num(d.stock),
         stockWas,
         lowStockAt: num(d.lowStockAt),
         colors: d.colors.map(({ key, ...c }) => ({ ...c, id: colorId({ ...c, key }), stock: num(c.stock) })),
